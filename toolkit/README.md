@@ -25,8 +25,12 @@ dpdp breach-severity --data health --volume 1k-100k \
     --encryption encrypted_keys_exposed --harm high --children
 # Severity score : 10  -> Tier S1 (Critical)
 
-dpdp score --domain security_safeguards=40 --domain breach_notification=50 ...
+dpdp score --domain security_safeguards=40 --domain breach_notification=50
 ```
+
+Supply at least one domain, each at most once, with a finite score from 0 to 100.
+Omitted domains count as zero, including for critical flags and priorities.
+The two-domain example above therefore scores 13.2 out of 100.
 
 ## Tests
 
