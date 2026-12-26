@@ -4,6 +4,7 @@ import pytest
 
 from dpdp_toolkit import breach_severity as bs
 from dpdp_toolkit import scoring as sc
+from dpdp_toolkit.cli import main
 
 
 # --- Breach severity: worked examples from breach-severity-decision-engine.md ---
@@ -101,3 +102,46 @@ def test_maturity_bands(s, band):
 def test_scoring_unknown_domain_raises():
     with pytest.raises(ValueError):
         sc.score({"not_a_domain": 50})
+
+
+@pytest.mark.parametrize("value", [-1, 101, float("nan"), float("inf"), -float("inf")])
+def test_invalid_domain_score(value):
+    with pytest.raises(ValueError, match="security_safeguards"):
+        sc.score({"security_safeguards": value})
+
+
+def test_fractional_priorities_rank_before_display_rounding():
+    scores = dict.fromkeys(sc.DOMAIN_WEIGHTS, 100)
+    scores.update(security_safeguards=99.98, breach_notification=99.95)
+    result = sc.score(scores)
+    assert result.priorities[0] == ("breach_notification", pytest.approx(0.6))
+
+
+def test_partial_score_and_flag_order(capsys):
+    assert main(["score", "--domain", "security_safeguards=40",
+                 "--domain", "breach_notification=50"]) == 0
+    output = capsys.readouterr().out
+    assert "13.2 / 100" in output
+    assert "security_safeguards, childrens_data" in output
+
+
+@pytest.mark.parametrize("pairs, message", [
+    (["unknown=10"], "unknown domain"),
+    (["childrens_data=bad"], "numeric score"),
+    (["childrens_data=nan"], "between 0 and 100"),
+    (["childrens_data=10", " childrens_data =20"], "duplicate domain"),
+])
+def test_score_cli_errors(pairs, message, capsys):
+    args = ["score"]
+    for pair in pairs:
+        args.extend(["--domain", pair])
+    assert main(args) == 2
+    captured = capsys.readouterr()
+    assert not captured.out
+    assert message in captured.err
+
+
+def test_score_cli_requires_input():
+    with pytest.raises(SystemExit) as exc:
+        main(["score"])
+    assert exc.value.code == 2
