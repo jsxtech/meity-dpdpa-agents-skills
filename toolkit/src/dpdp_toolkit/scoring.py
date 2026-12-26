@@ -27,7 +27,7 @@ DOMAIN_WEIGHTS: dict[str, int] = {
 }
 
 # Domains where a weak score is flagged Critical regardless of overall score
-_CRITICAL_DOMAINS = {"security_safeguards", "breach_notification", "childrens_data"}
+_CRITICAL_DOMAINS = ("security_safeguards", "breach_notification", "childrens_data")
 
 _MATURITY = [
     (90, "Optimised"),
@@ -43,7 +43,7 @@ class ScoringResult:
     weighted_score: float
     maturity: str
     critical_flags: list[str] = field(default_factory=list)
-    priorities: list[tuple[str, int]] = field(default_factory=list)  # (domain, priority_score)
+    priorities: list[tuple[str, float]] = field(default_factory=list)  # (domain, priority_score)
 
 
 def maturity_band(score: float) -> str:
@@ -59,6 +59,10 @@ def score(domain_normalised: dict[str, float]) -> ScoringResult:
     if unknown:
         raise ValueError(f"unknown domain(s): {sorted(unknown)}")
 
+    for domain, value in domain_normalised.items():
+        if not 0 <= value <= 100:
+            raise ValueError(f"{domain} must be between 0 and 100, got {value!r}")
+
     weighted = sum(
         domain_normalised.get(d, 0.0) * w for d, w in DOMAIN_WEIGHTS.items()
     ) / 100.0
@@ -69,8 +73,9 @@ def score(domain_normalised: dict[str, float]) -> ScoringResult:
         if domain_normalised.get(d, 0.0) < 50
     ]
 
+    # Keep fractional gaps so distinct priorities do not tie before sorting.
     priorities = sorted(
-        ((d, int((100 - domain_normalised.get(d, 0.0)) * w))
+        ((d, (100 - domain_normalised.get(d, 0.0)) * w)
          for d, w in DOMAIN_WEIGHTS.items()),
         key=lambda t: t[1],
         reverse=True,
