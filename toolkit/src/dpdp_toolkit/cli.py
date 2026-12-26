@@ -3,7 +3,7 @@
 Examples:
   dpdp breach-severity --data health --volume 1k-100k \\
       --encryption encrypted_keys_exposed --harm high --children
-  dpdp score --domain security_safeguards=40 --domain breach_notification=50 ...
+  dpdp score --domain security_safeguards=40 --domain breach_notification=50
 """
 from __future__ import annotations
 import argparse
@@ -38,15 +38,27 @@ def _cmd_score(args: argparse.Namespace) -> int:
             print(f"error: --domain expects key=value, got {pair!r}", file=sys.stderr)
             return 2
         k, v = pair.split("=", 1)
-        domains[k.strip()] = float(v)
-    res = sc.score(domains)
+        key = k.strip()
+        if key in domains:
+            print(f"error: duplicate domain {key!r}", file=sys.stderr)
+            return 2
+        try:
+            domains[key] = float(v)
+        except ValueError:
+            print(f"error: expected a numeric score for {key!r}, got {v!r}", file=sys.stderr)
+            return 2
+    try:
+        res = sc.score(domains)
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     print(f"Weighted score : {res.weighted_score} / 100")
     print(f"Maturity       : {res.maturity}")
     if res.critical_flags:
         print(f"Critical flags : {', '.join(res.critical_flags)}")
     print("Top priorities :")
     for d, p in res.priorities[:3]:
-        print(f"  - {d} ({p})")
+        print(f"  - {d} ({p:g})")
     return 0
 
 
@@ -66,7 +78,7 @@ def build_parser() -> argparse.ArgumentParser:
     b.set_defaults(func=_cmd_breach)
 
     s = sub.add_parser("score", help="Weighted compliance score")
-    s.add_argument("--domain", action="append", default=[], metavar="KEY=VALUE",
+    s.add_argument("--domain", action="append", required=True, metavar="KEY=VALUE",
                    help="repeatable; normalised 0-100 per domain")
     s.set_defaults(func=_cmd_score)
     return p
